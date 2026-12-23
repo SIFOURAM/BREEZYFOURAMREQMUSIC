@@ -1,0 +1,808 @@
+<!DOCTYPE html>
+<html lang="id" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Breezy Four A.M • Bus Music Request</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        obsidian: '#070709',
+                        surface: '#111114',
+                        surfaceLight: '#1a1a1f',
+                        amberGlow: '#f97316',
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            background-color: #070709;
+            color: #f4f4f5;
+            -webkit-tap-highlight-color: transparent;
+        }
+        /* Subtle ambient orange glow at top */
+        .ambient-glow {
+            background: radial-gradient(circle at 50% -20%, rgba(249, 115, 22, 0.18), rgba(7, 7, 9, 0) 65%);
+        }
+        /* Smooth custom scrollbar */
+        ::-webkit-scrollbar {
+            width: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #070709;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #27272a;
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #f97316;
+        }
+        @keyframes pulse-slow {
+            0%, 100% { opacity: 1; transform: scale(1); }
+            50% { opacity: 0.6; transform: scale(0.95); }
+        }
+        .animate-pulse-slow {
+            animation: pulse-slow 2s ease-in-out infinite;
+        }
+        /* Sound wave bars for Now Playing */
+        .eq-bar {
+            width: 3px;
+            background-color: #f97316;
+            border-radius: 9999px;
+            animation: eq 0.9s ease-in-out infinite alternate;
+        }
+        .eq-bar:nth-child(2) { animation-delay: 0.25s; height: 14px; }
+        .eq-bar:nth-child(3) { animation-delay: 0.5s; height: 8px; }
+        @keyframes eq {
+            0% { height: 4px; }
+            100% { height: 16px; }
+        }
+    </style>
+</head>
+<body class="min-h-screen ambient-glow font-sans antialiased selection:bg-orange-500 selection:text-white pb-16">
+
+    <!-- Toast Notification Container -->
+    <div id="toast-container" class="fixed top-4 left-1/2 -translate-x-1/2 z-50 w-[92%] max-w-md pointer-events-none flex flex-col gap-2"></div>
+
+    <!-- Custom Confirm Modal (No browser confirm/alert) -->
+    <div id="confirm-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+        <div class="bg-[#141418] border border-zinc-800 rounded-2xl w-full max-w-sm p-6 shadow-2xl">
+            <div class="flex items-center gap-3 mb-3">
+                <div class="w-10 h-10 rounded-full bg-orange-500/15 text-orange-500 flex items-center justify-center shrink-0">
+                    <i data-lucide="alert-triangle" class="w-5 h-5"></i>
+                </div>
+                <h3 id="modal-title" class="text-lg font-bold text-white">Konfirmasi</h3>
+            </div>
+            <p id="modal-message" class="text-sm text-zinc-400 mb-6 leading-relaxed">Apakah Anda yakin?</p>
+            <div class="flex items-center justify-end gap-3">
+                <button id="modal-cancel" class="px-4 py-2.5 rounded-xl text-sm font-medium text-zinc-300 bg-zinc-800 hover:bg-zinc-700 transition active:scale-95">
+                    Batal
+                </button>
+                <button id="modal-confirm" class="px-4 py-2.5 rounded-xl text-sm font-semibold text-white bg-orange-500 hover:bg-orange-600 transition active:scale-95">
+                    Ya, Lanjutkan
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Main App Container -->
+    <div class="max-w-2xl mx-auto px-4 pt-6 sm:pt-8">
+
+        <!-- Header -->
+        <header class="mb-6">
+            <div class="flex items-center justify-between gap-3">
+                <div class="flex items-center gap-3">
+                    <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-orange-500 to-amber-600 flex items-center justify-center shadow-lg shadow-orange-500/25 shrink-0">
+                        <i data-lucide="radio" class="w-6 h-6 text-white"></i>
+                    </div>
+                    <div>
+                        <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-white leading-tight">
+                            Breezy <span class="text-orange-500">Four A.M</span>
+                        </h1>
+                        <p class="text-xs sm:text-sm text-zinc-400 font-medium">
+                            Bandung Gathering Trip • Bus Music Request
+                        </p>
+                    </div>
+                </div>
+
+                <!-- Live Connection Status Badge -->
+                <div id="connection-badge" class="flex items-center gap-2 px-3 py-1.5 rounded-full bg-zinc-900 border border-zinc-800 text-[11px] font-semibold text-zinc-400 shrink-0">
+                    <span id="status-dot" class="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span>
+                    <span id="status-text">Menghubungkan...</span>
+                </div>
+            </div>
+
+            <!-- Navigation Tabs -->
+            <div class="mt-6 p-1.5 bg-[#121216] border border-zinc-800/80 rounded-2xl grid grid-cols-2 gap-1.5">
+                <button id="tab-passenger" onclick="switchTab('passenger')" class="flex items-center justify-center gap-2 py-3 px-4 rounded-xl text-sm font-semibold transition-all duration-200 bg-orange-500 text-white shadow-lg shadow-orange-500/20">
+                    <i data-lucide="music" class="w-4 h-4"></i>
+                    <span>Request Lagu</span>
+                </button>
+                <button id="tab-host" onclick="switchTab('host')" class="flex items-center justify-center gap-2 py-3 px-4 rounded-xl text-sm font-semibold transition-all duration-200 text-zinc-400 hover:text-white hover:bg-zinc-800/60">
+                    <i data-lucide="disc-3" class="w-4 h-4"></i>
+                    <span>Mode Host / DJ</span>
+                    <span id="host-badge-count" class="ml-0.5 px-1.5 py-0.5 text-[10px] rounded-full bg-zinc-800 text-zinc-300 font-bold">0</span>
+                </button>
+            </div>
+        </header>
+
+        <!-- VIEW 1: PASSENGER (REQUEST LAGU) -->
+        <main id="view-passenger" class="space-y-6">
+
+            <!-- Request Form Card -->
+            <section class="bg-[#111115] border border-zinc-800/90 rounded-3xl p-5 sm:p-6 shadow-xl">
+                <div class="flex items-center gap-2.5 mb-4">
+                    <span class="w-2 h-5 rounded-full bg-orange-500"></span>
+                    <h2 class="text-lg font-bold text-white">Kirim Request Lagu</h2>
+                </div>
+                <p class="text-xs text-zinc-400 mb-5 leading-relaxed">
+                    Request lagu favoritmu biar suasana perjalanan menuju Bandung makin seru! DJ bus akan langsung memutarkannya lewat YouTube.
+                </p>
+
+                <form id="request-form" class="space-y-4">
+                    <div>
+                        <label for="input-song" class="block text-xs font-semibold text-zinc-300 uppercase tracking-wider mb-1.5">
+                            Judul Lagu & Artis <span class="text-orange-500">*</span>
+                        </label>
+                        <div class="relative">
+                            <i data-lucide="search" class="w-4 h-4 text-zinc-500 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+                            <input
+                                type="text"
+                                id="input-song"
+                                required
+                                placeholder="Contoh: Hindia - Evaluasi / Sheila On 7 - Dan"
+                                class="w-full bg-[#09090b] border border-zinc-800 rounded-xl pl-10 pr-4 py-3.5 text-sm text-white placeholder-zinc-600 focus:outline-none focus:border-orange-500 focus:ring-1 focus:ring-orange-500 transition"
+                            >
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div>
+                            <label for="input-sender" class="block text-xs font-semibold text-zinc-300 uppercase tracking-wider mb-1.5">
+                                Nama Pengirim <span class="text-zinc-500 font-normal normal-case">(Opsional)</span>
+                            </label>
+                            <div class="relative">
+                                <i data-lucide="user" class="w-4 h-4 text-zinc-500 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+                                <input
+                                    type="text"
+                                    id="input-sender"
+                                    placeholder="Anonim / Kursi 12"
+                                    class="w-full bg-[#09090b] border border-zinc-800 rounded-xl pl-10 pr-4 py-3 text-sm text-white placeholder-zinc-600 focus:outline-none focus:border-orange-500 focus:ring-1 focus:ring-orange-500 transition"
+                                >
+                            </div>
+                        </div>
+
+                        <div>
+                            <label for="input-note" class="block text-xs font-semibold text-zinc-300 uppercase tracking-wider mb-1.5">
+                                Catatan / Salam <span class="text-zinc-500 font-normal normal-case">(Opsional)</span>
+                            </label>
+                            <div class="relative">
+                                <i data-lucide="message-square" class="w-4 h-4 text-zinc-500 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+                                <input
+                                    type="text"
+                                    id="input-note"
+                                    placeholder="Buat yang di belakang jangan tidur!"
+                                    class="w-full bg-[#09090b] border border-zinc-800 rounded-xl pl-10 pr-4 py-3 text-sm text-white placeholder-zinc-600 focus:outline-none focus:border-orange-500 focus:ring-1 focus:ring-orange-500 transition"
+                                >
+                            </div>
+                        </div>
+                    </div>
+
+                    <button
+                        type="submit"
+                        id="btn-submit"
+                        class="w-full mt-2 py-3.5 px-6 rounded-xl bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-600 text-white font-bold text-sm shadow-lg shadow-orange-500/25 flex items-center justify-center gap-2 transition active:scale-[0.98] disabled:opacity-60 disabled:cursor-not-allowed"
+                    >
+                        <i data-lucide="send" class="w-4 h-4"></i>
+                        <span>Kirim Request ke DJ Bus</span>
+                    </button>
+                </form>
+            </section>
+
+            <!-- Live Queue Section for Passengers -->
+            <section>
+                <div class="flex items-center justify-between mb-3 px-1">
+                    <div class="flex items-center gap-2">
+                        <i data-lucide="list-music" class="w-5 h-5 text-orange-500"></i>
+                        <h2 class="text-base font-bold text-white">Antrean Lagu Saat Ini</h2>
+                    </div>
+                    <span id="passenger-queue-count" class="text-xs font-semibold px-2.5 py-1 rounded-full bg-zinc-900 border border-zinc-800 text-zinc-400">
+                        0 Lagu
+                    </span>
+                </div>
+
+                <!-- Now Playing Spotlight (if any) -->
+                <div id="passenger-now-playing" class="hidden mb-4"></div>
+
+                <!-- Queue List Container -->
+                <div id="passenger-queue-list" class="space-y-3">
+                    <!-- Populated dynamically -->
+                </div>
+            </section>
+        </main>
+
+        <!-- VIEW 2: HOST / DJ MODE -->
+        <main id="view-host" class="hidden space-y-5">
+
+            <!-- Host Control Header Card -->
+            <section class="bg-[#111115] border border-zinc-800/90 rounded-3xl p-5 shadow-xl">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-4">
+                    <div>
+                        <h2 class="text-lg font-bold text-white flex items-center gap-2">
+                            <i data-lucide="headphones" class="w-5 h-5 text-orange-500"></i>
+                            Panel Kontrol DJ Bus
+                        </h2>
+                        <p class="text-xs text-zinc-400 mt-0.5">
+                            Klik <span class="text-orange-400 font-semibold">Putar di YouTube</span> untuk langsung mencari & memutar lagu di layar bus.
+                        </p>
+                    </div>
+                    <button
+                        onclick="confirmClearDone()"
+                        class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold bg-zinc-900 hover:bg-red-950/60 text-zinc-300 hover:text-red-400 border border-zinc-800 hover:border-red-900/50 transition active:scale-95 shrink-0"
+                    >
+                        <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                        <span>Bersihkan yang Selesai</span>
+                    </button>
+                </div>
+
+                <!-- Search Bar -->
+                <div class="relative mb-3">
+                    <i data-lucide="search" class="w-4 h-4 text-zinc-500 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+                    <input
+                        type="text"
+                        id="host-search"
+                        oninput="renderAll()"
+                        placeholder="Cari judul lagu, artis, atau nama penumpang..."
+                        class="w-full bg-[#09090b] border border-zinc-800 rounded-xl pl-10 pr-4 py-2.5 text-sm text-white placeholder-zinc-600 focus:outline-none focus:border-orange-500 transition"
+                    >
+                </div>
+
+                <!-- Status Filter Pills -->
+                <div class="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
+                    <button onclick="setFilter('all')" data-filter="all" class="filter-pill px-3.5 py-1.5 rounded-full text-xs font-semibold transition whitespace-nowrap bg-orange-500 text-white">
+                        Semua (<span id="count-all">0</span>)
+                    </button>
+                    <button onclick="setFilter('waiting')" data-filter="waiting" class="filter-pill px-3.5 py-1.5 rounded-full text-xs font-semibold transition whitespace-nowrap bg-zinc-900 text-zinc-400 border border-zinc-800 hover:text-white">
+                        Menunggu (<span id="count-waiting">0</span>)
+                    </button>
+                    <button onclick="setFilter('playing')" data-filter="playing" class="filter-pill px-3.5 py-1.5 rounded-full text-xs font-semibold transition whitespace-nowrap bg-zinc-900 text-zinc-400 border border-zinc-800 hover:text-white">
+                        Sedang Diputar (<span id="count-playing">0</span>)
+                    </button>
+                    <button onclick="setFilter('done')" data-filter="done" class="filter-pill px-3.5 py-1.5 rounded-full text-xs font-semibold transition whitespace-nowrap bg-zinc-900 text-zinc-400 border border-zinc-800 hover:text-white">
+                        Selesai (<span id="count-done">0</span>)
+                    </button>
+                </div>
+            </section>
+
+            <!-- Host Song List -->
+            <section id="host-queue-list" class="space-y-3">
+                <!-- Populated dynamically -->
+            </section>
+        </main>
+
+        <!-- Footer -->
+        <footer class="mt-12 text-center text-xs text-zinc-600">
+            <p>Breezy Four A.M • Safe trip to Bandung 🚌🎶</p>
+        </footer>
+    </div>
+
+    <!-- Firebase SDK & Application Logic -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import {
+            getFirestore,
+            collection,
+            addDoc,
+            updateDoc,
+            deleteDoc,
+            doc,
+            onSnapshot
+        } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // Global State
+        let db = null;
+        let auth = null;
+        let currentUser = null;
+        let songs = [];
+        let activeTab = 'passenger';
+        let activeFilter = 'all';
+        let modalCallback = null;
+
+        // Environment variables provided by Canvas
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'breezy-four-am-bus';
+        const collectionPath = () => collection(db, 'artifacts', appId, 'public', 'data', 'song_requests');
+
+        // Initialize Lucide icons
+        lucide.createIcons();
+
+        // Update Connection Badge UI
+        function setConnectionStatus(status, text) {
+            const dot = document.getElementById('status-dot');
+            const label = document.getElementById('status-text');
+            if (!dot || !label) return;
+            label.textContent = text;
+            dot.className = 'w-2 h-2 rounded-full';
+            if (status === 'online') {
+                dot.classList.add('bg-emerald-500', 'animate-pulse-slow');
+            } else if (status === 'connecting') {
+                dot.classList.add('bg-amber-500', 'animate-pulse');
+            } else {
+                dot.classList.add('bg-red-500');
+            }
+        }
+
+        // Toast notification helper
+        window.showToast = function(message, type = 'success') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            const colors = type === 'success'
+                ? 'bg-emerald-950/95 border-emerald-700/70 text-emerald-200'
+                : type === 'error'
+                ? 'bg-red-950/95 border-red-700/70 text-red-200'
+                : 'bg-zinc-900/95 border-orange-500/60 text-orange-200';
+            const icon = type === 'success' ? 'check-circle-2' : type === 'error' ? 'x-circle' : 'info';
+
+            toast.className = `pointer-events-auto flex items-center gap-3 px-4 py-3 rounded-2xl border shadow-2xl backdrop-blur-md text-xs sm:text-sm font-medium transform transition-all duration-300 translate-y-[-12px] opacity-0 ${colors}`;
+            toast.innerHTML = `<i data-lucide="${icon}" class="w-4 h-4 shrink-0"></i><span>${escapeHtml(message)}</span>`;
+            container.appendChild(toast);
+            lucide.createIcons({ nodes: [toast] });
+
+            requestAnimationFrame(() => {
+                toast.classList.remove('translate-y-[-12px]', 'opacity-0');
+            });
+
+            setTimeout(() => {
+                toast.classList.add('opacity-0', 'translate-y-[-8px]');
+                setTimeout(() => toast.remove(), 300);
+            }, 3200);
+        };
+
+        // Custom Modal Helper
+        function openConfirmModal(title, message, onConfirm) {
+            document.getElementById('modal-title').textContent = title;
+            document.getElementById('modal-message').textContent = message;
+            modalCallback = onConfirm;
+            const modal = document.getElementById('confirm-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeConfirmModal() {
+            const modal = document.getElementById('confirm-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+            modalCallback = null;
+        }
+
+        document.getElementById('modal-cancel').addEventListener('click', closeConfirmModal);
+        document.getElementById('modal-confirm').addEventListener('click', async () => {
+            if (typeof modalCallback === 'function') {
+                await modalCallback();
+            }
+            closeConfirmModal();
+        });
+
+        // Escape HTML to prevent XSS
+        function escapeHtml(str) {
+            if (!str) return '';
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#039;');
+        }
+
+        // Format timestamp
+        function formatTime(ts) {
+            if (!ts) return '';
+            const date = new Date(ts);
+            return date.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+        }
+
+        // Switch Tabs
+        window.switchTab = function(tab) {
+            activeTab = tab;
+            const pView = document.getElementById('view-passenger');
+            const hView = document.getElementById('view-host');
+            const pBtn = document.getElementById('tab-passenger');
+            const hBtn = document.getElementById('tab-host');
+
+            if (tab === 'passenger') {
+                pView.classList.remove('hidden');
+                hView.classList.add('hidden');
+                pBtn.className = 'flex items-center justify-center gap-2 py-3 px-4 rounded-xl text-sm font-semibold transition-all duration-200 bg-orange-500 text-white shadow-lg shadow-orange-500/20';
+                hBtn.className = 'flex items-center justify-center gap-2 py-3 px-4 rounded-xl text-sm font-semibold transition-all duration-200 text-zinc-400 hover:text-white hover:bg-zinc-800/60';
+            } else {
+                hView.classList.remove('hidden');
+                pView.classList.add('hidden');
+                hBtn.className = 'flex items-center justify-center gap-2 py-3 px-4 rounded-xl text-sm font-semibold transition-all duration-200 bg-orange-500 text-white shadow-lg shadow-orange-500/20';
+                pBtn.className = 'flex items-center justify-center gap-2 py-3 px-4 rounded-xl text-sm font-semibold transition-all duration-200 text-zinc-400 hover:text-white hover:bg-zinc-800/60';
+            }
+        };
+
+        // Set Host Filter
+        window.setFilter = function(filter) {
+            activeFilter = filter;
+            document.querySelectorAll('.filter-pill').forEach(btn => {
+                if (btn.dataset.filter === filter) {
+                    btn.className = 'filter-pill px-3.5 py-1.5 rounded-full text-xs font-semibold transition whitespace-nowrap bg-orange-500 text-white';
+                } else {
+                    btn.className = 'filter-pill px-3.5 py-1.5 rounded-full text-xs font-semibold transition whitespace-nowrap bg-zinc-900 text-zinc-400 border border-zinc-800 hover:text-white';
+                }
+            });
+            renderHostList();
+        };
+
+        // Initialize Firebase & Auth
+        async function initFirebase() {
+            try {
+                if (typeof __firebase_config === 'undefined') {
+                    setConnectionStatus('offline', 'Mode Demo');
+                    showToast('Konfigurasi Firebase belum tersedia.', 'error');
+                    return;
+                }
+                const firebaseConfig = JSON.parse(__firebase_config);
+                const app = initializeApp(firebaseConfig);
+                auth = getAuth(app);
+                db = getFirestore(app);
+
+                // Sign in FIRST before Firestore queries
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    const cred = await signInWithCustomToken(auth, __initial_auth_token);
+                    currentUser = cred.user;
+                } else {
+                    const cred = await signInAnonymously(auth);
+                    currentUser = cred.user;
+                }
+
+                setConnectionStatus('online', 'Antrean Live');
+                subscribeToQueue();
+            } catch (err) {
+                console.error('Firebase init error:', err);
+                setConnectionStatus('offline', 'Terputus');
+                showToast('Gagal terhubung ke antrean real-time.', 'error');
+            }
+        }
+
+        // Real-time listener
+        function subscribeToQueue() {
+            if (!currentUser) return;
+            onSnapshot(
+                collectionPath(),
+                (snapshot) => {
+                    const list = [];
+                    snapshot.forEach((docSnap) => {
+                        list.push({ id: docSnap.id, ...docSnap.data() });
+                    });
+                    // Sort in JS memory: playing first, then waiting (oldest first), then done (newest first)
+                    const statusRank = { playing: 0, waiting: 1, done: 2 };
+                    list.sort((a, b) => {
+                        const rA = statusRank[a.status] ?? 1;
+                        const rB = statusRank[b.status] ?? 1;
+                        if (rA !== rB) return rA - rB;
+                        if (rA === 2) return (b.createdAt || 0) - (a.createdAt || 0);
+                        return (a.createdAt || 0) - (b.createdAt || 0);
+                    });
+                    songs = list;
+                    renderAll();
+                },
+                (error) => {
+                    console.error('Snapshot error:', error);
+                    setConnectionStatus('offline', 'Error Sync');
+                }
+            );
+        }
+
+        // Add new song request
+        document.getElementById('request-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            if (!currentUser || !db) {
+                showToast('Sedang menghubungkan ke server, coba sesaat lagi.', 'error');
+                return;
+            }
+
+            const songInput = document.getElementById('input-song');
+            const senderInput = document.getElementById('input-sender');
+            const noteInput = document.getElementById('input-note');
+            const submitBtn = document.getElementById('btn-submit');
+
+            const songTitle = songInput.value.trim();
+            if (!songTitle) {
+                showToast('Judul lagu & artis wajib diisi!', 'error');
+                return;
+            }
+
+            submitBtn.disabled = true;
+            submitBtn.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i><span>Mengirim...</span>`;
+            lucide.createIcons({ nodes: [submitBtn] });
+
+            try {
+                await addDoc(collectionPath(), {
+                    title: songTitle,
+                    sender: senderInput.value.trim() || 'Anonim',
+                    note: noteInput.value.trim(),
+                    status: 'waiting',
+                    createdAt: Date.now(),
+                    createdBy: currentUser.uid
+                });
+
+                songInput.value = '';
+                noteInput.value = '';
+                showToast('Lagu berhasil masuk ke antrean! 🎶', 'success');
+            } catch (err) {
+                console.error('Add song error:', err);
+                showToast('Gagal mengirim lagu, silakan coba lagi.', 'error');
+            } finally {
+                submitBtn.disabled = false;
+                submitBtn.innerHTML = `<i data-lucide="send" class="w-4 h-4"></i><span>Kirim Request ke DJ Bus</span>`;
+                lucide.createIcons({ nodes: [submitBtn] });
+            }
+        });
+
+        // Host Actions
+        window.updateSongStatus = async function(id, newStatus) {
+            if (!currentUser || !db) return;
+            try {
+                const ref = doc(db, 'artifacts', appId, 'public', 'data', 'song_requests', id);
+                await updateDoc(ref, { status: newStatus });
+                const label = newStatus === 'playing' ? 'Sedang Diputar' : newStatus === 'done' ? 'Selesai' : 'Menunggu';
+                showToast(`Status diperbarui: ${label}`, 'info');
+            } catch (err) {
+                console.error('Update status error:', err);
+                showToast('Gagal memperbarui status lagu.', 'error');
+            }
+        };
+
+        window.deleteSong = function(id, title) {
+            openConfirmModal(
+                'Hapus Lagu?',
+                `Yakin ingin menghapus "${title}" dari antrean?`,
+                async () => {
+                    if (!currentUser || !db) return;
+                    try {
+                        const ref = doc(db, 'artifacts', appId, 'public', 'data', 'song_requests', id);
+                        await deleteDoc(ref);
+                        showToast('Lagu dihapus dari antrean.', 'info');
+                    } catch (err) {
+                        console.error('Delete error:', err);
+                        showToast('Gagal menghapus lagu.', 'error');
+                    }
+                }
+            );
+        };
+
+        window.confirmClearDone = function() {
+            const doneSongs = songs.filter(s => s.status === 'done');
+            if (doneSongs.length === 0) {
+                showToast('Tidak ada lagu berstatus "Selesai".', 'info');
+                return;
+            }
+            openConfirmModal(
+                'Bersihkan yang Selesai?',
+                `Hapus ${doneSongs.length} lagu yang sudah selesai diputar dari daftar antrean?`,
+                async () => {
+                    try {
+                        await Promise.all(
+                            doneSongs.map(s => deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'song_requests', s.id)))
+                        );
+                        showToast(`${doneSongs.length} lagu selesai telah dibersihkan.`, 'success');
+                    } catch (err) {
+                        console.error('Clear done error:', err);
+                        showToast('Gagal membersihkan daftar.', 'error');
+                    }
+                }
+            );
+        };
+
+        // Status badge HTML helper
+        function getStatusBadge(status) {
+            if (status === 'playing') {
+                return `
+                    <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-orange-500/20 text-orange-400 border border-orange-500/40 shrink-0">
+                        <span class="flex items-end gap-[2px] h-3.5">
+                            <span class="eq-bar"></span>
+                            <span class="eq-bar"></span>
+                            <span class="eq-bar"></span>
+                        </span>
+                        Sedang Diputar
+                    </span>`;
+            }
+            if (status === 'done') {
+                return `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-zinc-800 text-zinc-400 border border-zinc-700 shrink-0"><i data-lucide="check" class="w-3 h-3"></i>Selesai</span>`;
+            }
+            return `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-amber-500/10 text-amber-400 border border-amber-500/25 shrink-0"><i data-lucide="clock" class="w-3 h-3"></i>Menunggu</span>`;
+        }
+
+        // Render Both Views
+        window.renderAll = function() {
+            const waitingCount = songs.filter(s => s.status === 'waiting').length;
+            const playingCount = songs.filter(s => s.status === 'playing').length;
+            const doneCount = songs.filter(s => s.status === 'done').length;
+
+            document.getElementById('host-badge-count').textContent = waitingCount + playingCount;
+            document.getElementById('passenger-queue-count').textContent = `${songs.length} Lagu`;
+            document.getElementById('count-all').textContent = songs.length;
+            document.getElementById('count-waiting').textContent = waitingCount;
+            document.getElementById('count-playing').textContent = playingCount;
+            document.getElementById('count-done').textContent = doneCount;
+
+            renderPassengerList();
+            renderHostList();
+            lucide.createIcons();
+        };
+
+        // Render Passenger Queue
+        function renderPassengerList() {
+            const nowPlayingEl = document.getElementById('passenger-now-playing');
+            const listEl = document.getElementById('passenger-queue-list');
+
+            const playing = songs.filter(s => s.status === 'playing');
+            const others = songs.filter(s => s.status !== 'playing');
+
+            if (playing.length > 0) {
+                const p = playing[0];
+                nowPlayingEl.classList.remove('hidden');
+                nowPlayingEl.innerHTML = `
+                    <div class="relative overflow-hidden rounded-2xl bg-gradient-to-br from-orange-500/20 via-[#151210] to-[#111115] border border-orange-500/40 p-4 shadow-lg shadow-orange-500/10">
+                        <div class="flex items-start justify-between gap-3 mb-2">
+                            <span class="text-[11px] font-bold uppercase tracking-wider text-orange-400">Sedang Diputar di Bus</span>
+                            ${getStatusBadge('playing')}
+                        </div>
+                        <h3 class="text-base sm:text-lg font-extrabold text-white leading-snug">${escapeHtml(p.title)}</h3>
+                        <p class="text-xs text-zinc-300 mt-1">Request dari: <span class="font-semibold text-orange-300">${escapeHtml(p.sender)}</span></p>
+                        ${p.note ? `<p class="mt-2 text-xs text-zinc-400 italic bg-black/30 rounded-lg px-3 py-2 border border-white/5">"${escapeHtml(p.note)}"</p>` : ''}
+                    </div>
+                `;
+            } else {
+                nowPlayingEl.classList.add('hidden');
+                nowPlayingEl.innerHTML = '';
+            }
+
+            if (others.length === 0 && playing.length === 0) {
+                listEl.innerHTML = `
+                    <div class="bg-[#111115] border border-zinc-800/80 border-dashed rounded-2xl p-8 text-center">
+                        <div class="w-12 h-12 rounded-full bg-zinc-900 text-zinc-600 flex items-center justify-center mx-auto mb-3">
+                            <i data-lucide="music-2" class="w-6 h-6"></i>
+                        </div>
+                        <p class="text-sm font-semibold text-zinc-300">Belum ada request lagu</p>
+                        <p class="text-xs text-zinc-500 mt-1">Jadilah yang pertama request lagu buat perjalanan ke Bandung!</p>
+                    </div>
+                `;
+                return;
+            }
+
+            listEl.innerHTML = others.map((song, idx) => `
+                <div class="bg-[#111115] border ${song.status === 'done' ? 'border-zinc-900 opacity-60' : 'border-zinc-800/90'} rounded-2xl p-4 transition">
+                    <div class="flex items-start justify-between gap-3">
+                        <div class="flex items-start gap-3 min-w-0">
+                            <span class="w-7 h-7 rounded-lg bg-zinc-900 border border-zinc-800 text-xs font-bold text-zinc-400 flex items-center justify-center shrink-0 mt-0.5">
+                                ${idx + 1}
+                            </span>
+                            <div class="min-w-0">
+                                <h3 class="text-sm sm:text-base font-bold text-white leading-snug break-words ${song.status === 'done' ? 'line-through text-zinc-400' : ''}">
+                                    ${escapeHtml(song.title)}
+                                </h3>
+                                <div class="flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-1 text-xs text-zinc-400">
+                                    <span>Oleh <span class="text-zinc-200 font-medium">${escapeHtml(song.sender)}</span></span>
+                                    <span>•</span>
+                                    <span>${formatTime(song.createdAt)}</span>
+                                </div>
+                                ${song.note ? `<p class="mt-2 text-xs text-zinc-400 italic">"${escapeHtml(song.note)}"</p>` : ''}
+                            </div>
+                        </div>
+                        ${getStatusBadge(song.status)}
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        // Render Host / DJ Queue
+        function renderHostList() {
+            const listEl = document.getElementById('host-queue-list');
+            const query = (document.getElementById('host-search')?.value || '').toLowerCase().trim();
+
+            const filtered = songs.filter(song => {
+                const matchesFilter = activeFilter === 'all' || song.status === activeFilter;
+                const matchesSearch = !query ||
+                    song.title.toLowerCase().includes(query) ||
+                    song.sender.toLowerCase().includes(query) ||
+                    (song.note && song.note.toLowerCase().includes(query));
+                return matchesFilter && matchesSearch;
+            });
+
+            if (filtered.length === 0) {
+                listEl.innerHTML = `
+                    <div class="bg-[#111115] border border-zinc-800/80 border-dashed rounded-2xl p-8 text-center">
+                        <p class="text-sm font-semibold text-zinc-300">Tidak ada lagu yang cocok</p>
+                        <p class="text-xs text-zinc-500 mt-1">Coba ubah filter status atau kata kunci pencarian.</p>
+                    </div>
+                `;
+                return;
+            }
+
+            listEl.innerHTML = filtered.map(song => {
+                const ytUrl = `https://www.youtube.com/results?search_query=${encodeURIComponent(song.title)}`;
+                const isPlaying = song.status === 'playing';
+                const isDone = song.status === 'done';
+
+                return `
+                    <div class="bg-[#111115] border ${isPlaying ? 'border-orange-500/50 shadow-lg shadow-orange-500/10' : 'border-zinc-800/90'} rounded-2xl p-4 transition">
+                        <div class="flex items-start justify-between gap-3 mb-3">
+                            <div class="min-w-0">
+                                <h3 class="text-base font-bold text-white leading-snug break-words ${isDone ? 'line-through text-zinc-500' : ''}">
+                                    ${escapeHtml(song.title)}
+                                </h3>
+                                <div class="flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-1 text-xs text-zinc-400">
+                                    <span class="text-orange-400/90 font-medium">${escapeHtml(song.sender)}</span>
+                                    <span>•</span>
+                                    <span>${formatTime(song.createdAt)}</span>
+                                </div>
+                                ${song.note ? `<p class="mt-2 text-xs text-zinc-300 bg-zinc-900/90 border border-zinc-800 rounded-lg px-2.5 py-1.5 italic">"${escapeHtml(song.note)}"</p>` : ''}
+                            </div>
+                            ${getStatusBadge(song.status)}
+                        </div>
+
+                        <!-- Action Controls -->
+                        <div class="flex flex-wrap items-center gap-2 pt-3 border-t border-zinc-800/80">
+                            <a
+                                href="${ytUrl}"
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                class="flex-1 min-w-[140px] inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-bold transition active:scale-95"
+                            >
+                                <i data-lucide="youtube" class="w-4 h-4"></i>
+                                <span>Putar di YouTube</span>
+                            </a>
+
+                            ${!isPlaying ? `
+                                <button onclick="updateSongStatus('${song.id}', 'playing')" class="px-3 py-2.5 rounded-xl bg-orange-500/15 hover:bg-orange-500 text-orange-400 hover:text-white border border-orange-500/30 text-xs font-semibold transition active:scale-95 inline-flex items-center gap-1.5">
+                                    <i data-lucide="play" class="w-3.5 h-3.5"></i>
+                                    <span>Putar</span>
+                                </button>
+                            ` : ''}
+
+                            ${!isDone ? `
+                                <button onclick="updateSongStatus('${song.id}', 'done')" class="px-3 py-2.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-600 text-emerald-400 hover:text-white border border-emerald-500/30 text-xs font-semibold transition active:scale-95 inline-flex items-center gap-1.5">
+                                    <i data-lucide="check-circle" class="w-3.5 h-3.5"></i>
+                                    <span>Selesai</span>
+                                </button>
+                            ` : `
+                                <button onclick="updateSongStatus('${song.id}', 'waiting')" class="px-3 py-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-300 text-xs font-semibold transition active:scale-95 inline-flex items-center gap-1.5">
+                                    <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+                                    <span>Ulang</span>
+                                </button>
+                            `}
+
+                            <button onclick="deleteSong('${song.id}', '${escapeHtml(song.title).replace(/'/g, "\\'")}')" title="Hapus Lagu" class="p-2.5 rounded-xl bg-zinc-900 hover:bg-red-950/70 text-zinc-500 hover:text-red-400 border border-zinc-800 transition active:scale-95">
+                                <i data-lucide="trash-2" class="w-4 h-4"></i>
+                            </button>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        // Start app
+        initFirebase();
+    </script>
+</body>
+</html>
